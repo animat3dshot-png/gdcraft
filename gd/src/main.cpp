@@ -41,10 +41,17 @@ static char kind(GameObjectType t) {
     }
 }
 
+static bool minecraftFocused() {
+    char title[64]{};
+    GetWindowTextA(GetForegroundWindow(), title, sizeof(title));
+    return std::string(title).starts_with("Minecraft");
+}
+
 class $modify(PlayLayer) {
     struct Fields {
         std::chrono::steady_clock::time_point last{};
         bool needLevel = true;
+        bool held = false;
     };
 
     void sendLevel() {
@@ -65,12 +72,31 @@ class $modify(PlayLayer) {
         sendUdp("E");
     }
 
+    // Do not pause when the player switches to another window (Minecraft)
+    void pauseGame(bool unfocused) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+        if (pid != GetCurrentProcessId()) return;
+        PlayLayer::pauseGame(unfocused);
+    }
+
     void resetLevel() {
         PlayLayer::resetLevel();
         m_fields->needLevel = true;
+        m_fields->held = false;
+    }
+
+    // Space, Up or left click in the Minecraft window = jump in GD
+    void readMinecraftInput() {
+        bool down = minecraftFocused() &&
+            ((GetAsyncKeyState(VK_SPACE) | GetAsyncKeyState(VK_UP) | GetAsyncKeyState(VK_LBUTTON)) & 0x8000);
+        if (down == m_fields->held) return;
+        m_fields->held = down;
+        this->handleButton(down, static_cast<int>(PlayerButton::Jump), true);
     }
 
     void postUpdate(float dt) {
+        readMinecraftInput();
         PlayLayer::postUpdate(dt);
         if (!m_player1 || !m_objects) return;
         auto now = std::chrono::steady_clock::now();

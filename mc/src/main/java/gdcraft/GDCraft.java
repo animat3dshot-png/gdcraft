@@ -20,6 +20,7 @@ public class GDCraft implements ModInitializer {
     private final List<Obj> incoming = new ArrayList<>();
     private List<Obj> level = new ArrayList<>();
     private final Set<String> placed = new HashSet<>();
+    private final Set<Long> solids = new HashSet<>();
     private MinecraftServer current;
     private boolean ready, dead;
     private int next, floorX;
@@ -83,14 +84,42 @@ public class GDCraft implements ModInitializer {
 
     private void load() {
         incoming.sort(Comparator.comparingInt(Obj::x).thenComparingInt(Obj::y));
-        if (ready && incoming.equals(level)) return; // restart of the same level
+        if (ready && sameLevel()) return; // restart: keep what is already built
         if (!ready) setup();
-        for (String pos : placed) run("setblock " + pos + " air");
+        for (String pos : placed) {
+            loadChunk(Integer.parseInt(pos.split(" ")[0]));
+            run("setblock " + pos + " air");
+        }
         placed.clear();
         run("kill @e[tag=gdspike]");
+        run("forceload remove all");
         level = new ArrayList<>(incoming);
         next = 0;
         floorX = -20;
+
+        solids.clear();
+        for (Obj o : level) if (o.kind() == 's') solids.add(cell(o.x(), o.y()));
+
+        // keep the whole level loaded, so nothing is lost when the camera jumps back
+        int end = level.isEmpty() ? 100 : level.get(level.size() - 1).x() + 64;
+        for (int x = -32; x < end; x += 2048) {
+            run("forceload add " + x + " 0 " + Math.min(x + 2047, end) + " 0");
+        }
+    }
+
+    /** Move triggers shift some objects between attempts, so compare loosely. */
+    private boolean sameLevel() {
+        Set<Obj> old = new HashSet<>(level);
+        long matches = incoming.stream().filter(old::contains).count();
+        return !incoming.isEmpty() && matches > incoming.size() * 0.7;
+    }
+
+    private static long cell(int x, int y) {
+        return ((long) x << 32) | y;
+    }
+
+    private void loadChunk(int x) {
+        current.overworld().getChunk(x >> 4, 0);
     }
 
     private void setup() {
@@ -113,7 +142,8 @@ public class GDCraft implements ModInitializer {
         boolean isDead = v[3].equals("1");
 
         run(String.format(Locale.ROOT, "tp @e[tag=gdcube] %.3f %.3f 0", x - 0.5, y - 0.5));
-        run(String.format(Locale.ROOT, "tp @e[tag=gdcam] %.3f %d 12 180 0", x + 4, BASE_Y + 3));
+        double camY = Math.max(BASE_Y + 3, y);
+        run(String.format(Locale.ROOT, "tp @e[tag=gdcam] %.3f %.3f 12 180 0", x + 4, camY));
         if (isDead != dead) {
             dead = isDead;
             run("data merge entity @e[tag=gdcube,limit=1] {block_state:{Name:\"minecraft:"
@@ -130,10 +160,13 @@ public class GDCraft implements ModInitializer {
         }
         while (next < level.size() && level.get(next).x() < untilX && budget-- > 0) {
             Obj o = level.get(next++);
+            loadChunk(o.x());
             if (o.kind() == 'h') {
+                boolean hanging = solids.contains(cell(o.x(), o.y() + 1))
+                        && !solids.contains(cell(o.x(), o.y() - 1));
                 run("summon block_display " + o.x() + " " + o.y() + " 0 {Tags:[\"gdspike\"],"
                         + "block_state:{Name:\"minecraft:pointed_dripstone\","
-                        + "Properties:{vertical_direction:\"up\",thickness:\"tip\"}}}");
+                        + "Properties:{vertical_direction:\"" + (hanging ? "down" : "up") + "\",thickness:\"tip\"}}}");
             } else {
                 place(o.x(), o.y(), switch (o.kind()) {
                     case 'p' -> "slime_block";
@@ -146,6 +179,7 @@ public class GDCraft implements ModInitializer {
     }
 
     private void place(int x, int y, String block) {
+        loadChunk(x);
         String pos = x + " " + y + " 0";
         run("setblock " + pos + " " + block);
         placed.add(pos);

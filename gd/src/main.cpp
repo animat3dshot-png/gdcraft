@@ -1,7 +1,5 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <winsock2.h>
-#include <ws2tcpip.h>
+#include <windows.h>
+#include <winsock.h>
 #pragma comment(lib, "ws2_32.lib")
 
 #include <Geode/Geode.hpp>
@@ -20,7 +18,7 @@ static void sendUdp(std::string const& msg) {
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(25599);
-    inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    addr.sin_addr.s_addr = inet_addr("127.0.0.1");
     sendto(sock, msg.data(), (int)msg.size(), 0, (sockaddr*)&addr, sizeof(addr));
 }
 

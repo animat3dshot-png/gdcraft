@@ -1,0 +1,9 @@
+{
+  "geode": "6.2.0",
+  "gd": { "win": "2.2091" },
+  "id": "gdcraft.bridge",
+  "name": "GDCraft Bridge",
+  "version": "v0.1.0",
+  "developer": "gdcraft",
+  "description": "Sends the level and player position to Minecraft"
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "gdcraft",
+  "version": "0.1.0",
+  "name": "GDCraft",
+  "environment": "*",
+  "entrypoints": { "main": ["gdcraft.GDCraft"] },
+  "depends": { "minecraft": "26.2", "fabric-api": "*" }
+}
